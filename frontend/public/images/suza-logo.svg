@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 240" width="200" height="240">
+  <defs>
+    <linearGradient id="waterGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" style="stop-color:#87CEEB;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#20B2AA;stop-opacity:1" />
+    </linearGradient>
+  </defs>
+  
+  <!-- Outer shield background -->
+  <ellipse cx="100" cy="95" rx="85" ry="100" fill="#FFD700" stroke="#FFC700" stroke-width="2"/>
+  
+  <!-- Main circle background -->
+  <circle cx="100" cy="95" r="78" fill="url(#waterGrad)" stroke="#228B7F" stroke-width="2"/>
+  
+  <!-- Water waves -->
+  <g fill="none" stroke="#ffffff" stroke-width="1" opacity="0.6">
+    <path d="M 50 110 Q 60 105 70 110 T 90 110 T 110 110 T 130 110 T 150 110"/>
+    <path d="M 45 120 Q 55 115 65 120 T 85 120 T 105 120 T 125 120 T 150 120"/>
+  </g>
+  
+  <!-- Zanzibar silhouette -->
+  <g transform="translate(100, 80)">
+    <!-- Island -->
+    <ellipse cx="0" cy="0" rx="18" ry="22" fill="#1a7f7f" opacity="0.9"/>
+    
+    <!-- Palm trees - left -->
+    <g opacity="0.95">
+      <line x1="-10" y1="8" x2="-10" y2="-8" stroke="#2d5f5f" stroke-width="1.5"/>
+      <path d="M -15 -8 Q -12 -12 -10 -10 Q -8 -12 -5 -8" stroke="#2d5f5f" stroke-width="1.5" fill="none"/>
+      <circle cx="-10" cy="10" r="2" fill="#2d5f5f"/>
+    </g>
+    
+    <!-- Palm trees - right -->
+    <g opacity="0.95">
+      <line x1="10" y1="10" x2="10" y2="-5" stroke="#2d5f5f" stroke-width="1.5"/>
+      <path d="M 5 -5 Q 8 -9 10 -7 Q 12 -9 15 -5" stroke="#2d5f5f" stroke-width="1.5" fill="none"/>
+      <circle cx="10" cy="12" r="2" fill="#2d5f5f"/>
+    </g>
+  </g>
+  
+  <!-- Top banner -->
+  <rect x="20" y="8" width="160" height="32" fill="#FFD700" stroke="#FFC700" stroke-width="1.5" rx="6"/>
+  
+  <!-- Top banner text: SUZA -->
+  <text x="100" y="32" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="bold" fill="#1a1a1a" text-anchor="middle" letter-spacing="2">SUZA</text>
+  
+  <!-- Bottom ribbon banner -->
+  <rect x="30" y="168" width="140" height="28" fill="#FFD700" stroke="#FFC700" stroke-width="1.5" rx="4"/>
+  
+  <!-- Bottom banner text -->
+  <text x="100" y="182" font-family="Arial, Helvetica, sans-serif" font-size="9" font-weight="600" fill="#1a1a1a" text-anchor="middle" letter-spacing="1">STATE • UNIVERSITY • OF</text>
+  <text x="100" y="195" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="bold" fill="#20B2AA" text-anchor="middle" letter-spacing="1">ZANZIBAR</text>
+</svg>
