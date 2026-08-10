@@ -2,11 +2,21 @@ import axios from 'axios'
 
 const api = axios.create({
   baseURL: '/api',
-  headers: { 'Content-Type': 'application/json' },
 })
 
 // Request interceptor: attach token
 api.interceptors.request.use(config => {
+  // Let the browser set the multipart boundary for file uploads.  A global
+  // application/json header makes Django receive the file as plain data and
+  // raises "The submitted data was not a file".
+  if (typeof FormData !== 'undefined' && config.data instanceof FormData) {
+    if (typeof config.headers?.delete === 'function') {
+      config.headers.delete('Content-Type')
+    } else {
+      delete config.headers['Content-Type']
+    }
+  }
+
   const token = localStorage.getItem('access_token')
   if (token) config.headers.Authorization = `Bearer ${token}`
   return config
