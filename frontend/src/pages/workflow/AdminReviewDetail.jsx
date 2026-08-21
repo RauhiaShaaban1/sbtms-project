@@ -93,6 +93,57 @@ export default function AdminReviewDetail() {
           <p className="text-xs font-medium text-slate-500 mb-1">Justification</p>
           <p className="text-sm text-slate-700 dark:text-slate-300">{request.justification}</p>
         </div>
+
+        {/* Budget Breakdowns table */}
+        {request.budget && request.budget.items && request.budget.items.length > 0 && (
+          <div className="pt-4 border-t border-slate-100 dark:border-dark-700 space-y-3">
+            <h3 className="font-semibold text-slate-800 dark:text-white text-sm uppercase tracking-wider">Detailed Budget Items</h3>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-150 dark:border-dark-700 bg-slate-50/50 dark:bg-dark-850/50">
+                    <th className="p-2 text-xs font-bold text-slate-500 uppercase">Category</th>
+                    <th className="p-2 text-xs font-bold text-slate-500 uppercase">Description</th>
+                    <th className="p-2 text-xs font-bold text-slate-500 uppercase">Unit</th>
+                    <th className="p-2 text-xs font-bold text-slate-500 uppercase text-right">Qty</th>
+                    <th className="p-2 text-xs font-bold text-slate-500 uppercase text-right">Unit Cost</th>
+                    <th className="p-2 text-xs font-bold text-slate-500 uppercase text-right">Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {request.budget.items.map(item => (
+                    <tr key={item.id} className="border-b border-slate-100 dark:border-dark-750/50">
+                      <td className="p-2 text-xs font-medium text-slate-700 dark:text-slate-300">{item.category_display}</td>
+                      <td className="p-2 text-xs text-slate-650 dark:text-slate-400">{item.description}</td>
+                      <td className="p-2 text-xs text-slate-500">{item.unit}</td>
+                      <td className="p-2 text-xs text-slate-650 dark:text-slate-400 text-right font-mono">{Number(item.quantity).toLocaleString()}</td>
+                      <td className="p-2 text-xs text-slate-650 dark:text-slate-400 text-right font-mono">{Number(item.unit_cost).toLocaleString()}</td>
+                      <td className="p-2 text-xs text-slate-800 dark:text-slate-200 text-right font-bold font-mono">{Number(item.total_cost).toLocaleString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="flex justify-end pt-2 text-xs">
+              <div className="w-full sm:w-64 space-y-1.5">
+                <div className="flex justify-between text-slate-500">
+                  <span>Subtotal</span>
+                  <span className="font-semibold font-mono">{fmtCur(request.budget.subtotal)}</span>
+                </div>
+                <div className="flex justify-between text-slate-500">
+                  <span>Contingency ({request.budget.contingency_percent}%)</span>
+                  <span className="font-semibold font-mono">{fmtCur(request.budget.contingency_amount)}</span>
+                </div>
+                <div className="flex justify-between font-bold text-slate-800 dark:text-white pt-1.5 border-t border-dashed border-slate-200 dark:border-dark-700">
+                  <span>Grand Total</span>
+                  <span className="font-mono text-primary-600 dark:text-primary-400">{fmtCur(request.budget.grand_total)}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
         {request.request_letter && (
           <a href={request.request_letter} target="_blank" rel="noreferrer"
             className="inline-flex items-center gap-2 text-primary-600 text-sm hover:underline">

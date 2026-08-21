@@ -6,6 +6,7 @@ from .views import (
     HODReviewView,
     AdminReviewHistoryView, HODReviewHistoryView, ERMAXHistoryView,
     ApplicantDashboardView, HODDashboardView, AdminWorkflowDashboardView,
+    BudgetView, BudgetItemListCreateView, BudgetItemDetailView,
 )
 
 urlpatterns = [
@@ -13,6 +14,11 @@ urlpatterns = [
     path('requests/', ActivityRequestListCreateView.as_view(), name='workflow-request-list'),
     path('requests/<int:pk>/', ActivityRequestDetailView.as_view(), name='workflow-request-detail'),
     path('requests/<int:pk>/submit/', SubmitRequestView.as_view(), name='workflow-request-submit'),
+
+    # Budget endpoints
+    path('requests/<int:pk>/budget/', BudgetView.as_view(), name='workflow-budget'),
+    path('requests/<int:pk>/budget/items/', BudgetItemListCreateView.as_view(), name='workflow-budget-items'),
+    path('requests/<int:pk>/budget/items/<int:item_pk>/', BudgetItemDetailView.as_view(), name='workflow-budget-item-detail'),
 
     # Admin workflow actions
     path('requests/<int:pk>/admin-review/', AdminReviewView.as_view(), name='workflow-admin-review'),

@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import ActivityRequest, AdminReview, HODReview, ERMAXSubmission, PaymentRequest
+from .models import ActivityRequest, AdminReview, HODReview, ERMAXSubmission, PaymentRequest, Budget, BudgetItem
 from accounts.serializers import UserSerializer
 from sbtms.fields import FlexibleFileField
 import os
@@ -39,6 +39,60 @@ class PaymentRequestSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+# ── Budget Serializers ────────────────────────────────────────────────────
+
+class BudgetItemSerializer(serializers.ModelSerializer):
+    category_display = serializers.CharField(source='get_category_display', read_only=True)
+
+    class Meta:
+        model = BudgetItem
+        fields = [
+            'id', 'budget', 'category', 'category_display', 'description',
+            'unit', 'quantity', 'unit_cost', 'total_cost', 'created_at', 'updated_at',
+        ]
+        read_only_fields = ['id', 'budget', 'total_cost', 'created_at', 'updated_at']
+
+    def validate_quantity(self, value):
+        if value <= 0:
+            raise serializers.ValidationError('Quantity must be greater than 0.')
+        return value
+
+    def validate_unit_cost(self, value):
+        if value <= 0:
+            raise serializers.ValidationError('Unit cost must be greater than 0.')
+        return value
+
+
+class BudgetItemWriteSerializer(serializers.ModelSerializer):
+    """Used for create/update of a single budget item."""
+    class Meta:
+        model = BudgetItem
+        fields = ['category', 'description', 'unit', 'quantity', 'unit_cost']
+
+    def validate_quantity(self, value):
+        if value <= 0:
+            raise serializers.ValidationError('Quantity must be greater than 0.')
+        return value
+
+    def validate_unit_cost(self, value):
+        if value <= 0:
+            raise serializers.ValidationError('Unit cost must be greater than 0.')
+        return value
+
+
+class BudgetSerializer(serializers.ModelSerializer):
+    items = BudgetItemSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = Budget
+        fields = [
+            'id', 'activity_request', 'subtotal', 'contingency_percent',
+            'contingency_amount', 'grand_total', 'items', 'created_at', 'updated_at',
+        ]
+        read_only_fields = ['id', 'activity_request', 'subtotal', 'contingency_amount',
+                            'grand_total', 'created_at', 'updated_at']
+
+
 class ActivityRequestSerializer(serializers.ModelSerializer):
     submitted_by = UserSerializer(read_only=True)
     admin_reviewed_by = UserSerializer(read_only=True)
@@ -46,27 +100,31 @@ class ActivityRequestSerializer(serializers.ModelSerializer):
     ermax_submitted_by = UserSerializer(read_only=True)
     payment_request = PaymentRequestSerializer(read_only=True)
     status_display = serializers.CharField(source='get_status_display', read_only=True)
+    budget = BudgetSerializer(read_only=True)
 
     class Meta:
         model = ActivityRequest
         fields = [
             'id', 'title', 'description', 'purpose', 'expected_date',
             'estimated_budget', 'justification', 'request_letter', 'attachment',
+            'reference_number',
             'status', 'status_display', 'submitted_by',
             'admin_comment', 'admin_reviewed_by', 'admin_reviewed_at',
             'hod_comment', 'hod_reviewed_by', 'hod_reviewed_at',
             'ermax_reference', 'ermax_submitted_by', 'ermax_submitted_at',
             'ermax_response', 'ermax_response_at', 'approved_amount',
             'rejection_reason', 'payment_request',
+            'budget',
             'created_at', 'updated_at',
         ]
         read_only_fields = [
-            'id', 'submitted_by', 'status',
+            'id', 'submitted_by', 'status', 'reference_number',
             'admin_comment', 'admin_reviewed_by', 'admin_reviewed_at',
             'hod_comment', 'hod_reviewed_by', 'hod_reviewed_at',
             'ermax_reference', 'ermax_submitted_by', 'ermax_submitted_at',
             'ermax_response', 'ermax_response_at', 'approved_amount',
             'rejection_reason', 'payment_request',
+            'budget',
             'created_at', 'updated_at',
         ]
 
@@ -80,13 +138,14 @@ class ActivityRequestCreateSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'title', 'description', 'purpose', 'expected_date',
             'estimated_budget', 'justification', 'request_letter', 'attachment',
-            'status', 'created_at',
+            'status', 'reference_number', 'created_at',
         ]
-        read_only_fields = ['id', 'status', 'created_at']
+        read_only_fields = ['id', 'status', 'reference_number', 'created_at']
 
     def validate_estimated_budget(self, value):
-        if value <= 0:
-            raise serializers.ValidationError('Estimated budget must be greater than 0.')
+        # Allow 0 because budget items will populate this later
+        if value < 0:
+            raise serializers.ValidationError('Estimated budget cannot be negative.')
         return value
 
     def validate_request_letter(self, value):
@@ -103,9 +162,9 @@ class ActivityRequestUpdateSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'title', 'description', 'purpose', 'expected_date',
             'estimated_budget', 'justification', 'request_letter', 'attachment',
-            'status', 'created_at',
+            'status', 'reference_number', 'created_at',
         ]
-        read_only_fields = ['id', 'status', 'created_at']
+        read_only_fields = ['id', 'status', 'reference_number', 'created_at']
 
     def validate_request_letter(self, value):
         return _validate_letter_file(value)

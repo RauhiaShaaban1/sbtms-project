@@ -8,7 +8,7 @@ from django.utils import timezone
 from django.db.models import Sum, Q
 import random, string
 
-from .models import ActivityRequest, AdminReview, HODReview, ERMAXSubmission, PaymentRequest, APPLICANT_ROLES
+from .models import ActivityRequest, AdminReview, HODReview, ERMAXSubmission, PaymentRequest, Budget, BudgetItem, APPLICANT_ROLES
 from .serializers import (
     ActivityRequestSerializer, ActivityRequestCreateSerializer,
     ActivityRequestUpdateSerializer, AdminReviewActionSerializer,
@@ -16,6 +16,7 @@ from .serializers import (
     GeneratePaymentRequestSerializer, HODReviewActionSerializer,
     HODReviewHistorySerializer, AdminReviewHistorySerializer,
     ERMAXSubmissionSerializer, PaymentRequestSerializer,
+    BudgetSerializer, BudgetItemSerializer, BudgetItemWriteSerializer,
 )
 from accounts.models import AuditLog, User
 from notifications.models import Notification
@@ -130,7 +131,7 @@ class ActivityRequestDetailView(generics.RetrieveUpdateDestroyAPIView):
         instance.delete()
 
 
-# ── Submit Request (Applicant) ────────────────────────────────────────────
+# ── Submit Request (Applicant) ──────────────────────────────────────
 
 class SubmitRequestView(APIView):
     permission_classes = [permissions.IsAuthenticated]
@@ -146,8 +147,19 @@ class SubmitRequestView(APIView):
         if not ar.request_letter:
             return Response({'error': 'Please upload the official request letter before submitting.'}, status=status.HTTP_400_BAD_REQUEST)
 
+        # Generate unique reference number
+        ref = None
+        for _ in range(10):
+            candidate = ActivityRequest.generate_reference()
+            if not ActivityRequest.objects.filter(reference_number=candidate).exists():
+                ref = candidate
+                break
+        if not ref:
+            ref = f'REQ-{timezone.now().year}-{ar.id:05d}'
+
         ar.status = 'submitted'
-        ar.save(update_fields=['status', 'updated_at'])
+        ar.reference_number = ref
+        ar.save(update_fields=['status', 'reference_number', 'updated_at'])
 
         notify_admins(
             'New Budget Request Submitted',
@@ -160,9 +172,131 @@ class SubmitRequestView(APIView):
 
         AuditLog.objects.create(
             user=request.user, action='submit', model_name='ActivityRequest',
-            object_id=ar.id, description=f"Budget request '{ar.title}' submitted",
+            object_id=ar.id, description=f"Budget request '{ar.title}' submitted (ref: {ref})",
             ip_address=request.META.get('REMOTE_ADDR'))
         return Response(ActivityRequestSerializer(ar).data)
+
+
+# ── Budget & BudgetItem Views ──────────────────────────────────────────────
+
+class BudgetView(APIView):
+    """
+    GET  /workflow/requests/<pk>/budget/  → retrieve (or create empty) budget
+    PATCH /workflow/requests/<pk>/budget/  → update contingency_percent
+    """
+    permission_classes = [permissions.IsAuthenticated]
+
+    def _get_request(self, request, pk):
+        try:
+            ar = ActivityRequest.objects.get(pk=pk, submitted_by=request.user)
+        except ActivityRequest.DoesNotExist:
+            return None
+        return ar
+
+    def get(self, request, pk):
+        ar = self._get_request(request, pk)
+        if not ar:
+            return Response({'error': 'Request not found.'}, status=status.HTTP_404_NOT_FOUND)
+        budget, _ = Budget.objects.get_or_create(activity_request=ar)
+        return Response(BudgetSerializer(budget).data)
+
+    def patch(self, request, pk):
+        ar = self._get_request(request, pk)
+        if not ar:
+            return Response({'error': 'Request not found.'}, status=status.HTTP_404_NOT_FOUND)
+        if ar.status != 'draft':
+            return Response({'error': 'Budget can only be edited on draft requests.'}, status=status.HTTP_400_BAD_REQUEST)
+        budget, _ = Budget.objects.get_or_create(activity_request=ar)
+        pct = request.data.get('contingency_percent')
+        if pct is not None:
+            try:
+                from decimal import Decimal
+                budget.contingency_percent = Decimal(str(pct))
+                budget.save(update_fields=['contingency_percent', 'updated_at'])
+                budget.recalculate()
+            except Exception:
+                return Response({'error': 'Invalid contingency percent.'}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(BudgetSerializer(budget).data)
+
+
+class BudgetItemListCreateView(APIView):
+    """
+    GET  /workflow/requests/<pk>/budget/items/
+    POST /workflow/requests/<pk>/budget/items/
+    """
+    permission_classes = [permissions.IsAuthenticated]
+
+    def _get_budget(self, request, pk):
+        try:
+            ar = ActivityRequest.objects.get(pk=pk, submitted_by=request.user)
+        except ActivityRequest.DoesNotExist:
+            return None, None
+        budget, _ = Budget.objects.get_or_create(activity_request=ar)
+        return ar, budget
+
+    def get(self, request, pk):
+        ar, budget = self._get_budget(request, pk)
+        if not ar:
+            return Response({'error': 'Request not found.'}, status=status.HTTP_404_NOT_FOUND)
+        return Response(BudgetItemSerializer(budget.items.all(), many=True).data)
+
+    def post(self, request, pk):
+        ar, budget = self._get_budget(request, pk)
+        if not ar:
+            return Response({'error': 'Request not found.'}, status=status.HTTP_404_NOT_FOUND)
+        if ar.status != 'draft':
+            return Response({'error': 'Budget items can only be added to draft requests.'}, status=status.HTTP_400_BAD_REQUEST)
+        serializer = BudgetItemWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        item = serializer.save(budget=budget)
+        budget.recalculate()
+        return Response(BudgetItemSerializer(item).data, status=status.HTTP_201_CREATED)
+
+
+class BudgetItemDetailView(APIView):
+    """
+    GET    /workflow/requests/<pk>/budget/items/<item_pk>/
+    PATCH  /workflow/requests/<pk>/budget/items/<item_pk>/
+    DELETE /workflow/requests/<pk>/budget/items/<item_pk>/
+    """
+    permission_classes = [permissions.IsAuthenticated]
+
+    def _get_item(self, request, pk, item_pk):
+        try:
+            ar = ActivityRequest.objects.get(pk=pk, submitted_by=request.user)
+            item = BudgetItem.objects.get(pk=item_pk, budget__activity_request=ar)
+            return ar, item
+        except (ActivityRequest.DoesNotExist, BudgetItem.DoesNotExist):
+            return None, None
+
+    def get(self, request, pk, item_pk):
+        ar, item = self._get_item(request, pk, item_pk)
+        if not item:
+            return Response({'error': 'Item not found.'}, status=status.HTTP_404_NOT_FOUND)
+        return Response(BudgetItemSerializer(item).data)
+
+    def patch(self, request, pk, item_pk):
+        ar, item = self._get_item(request, pk, item_pk)
+        if not item:
+            return Response({'error': 'Item not found.'}, status=status.HTTP_404_NOT_FOUND)
+        if ar.status != 'draft':
+            return Response({'error': 'Budget items can only be edited on draft requests.'}, status=status.HTTP_400_BAD_REQUEST)
+        serializer = BudgetItemWriteSerializer(item, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        item = serializer.save()
+        item.budget.recalculate()
+        return Response(BudgetItemSerializer(item).data)
+
+    def delete(self, request, pk, item_pk):
+        ar, item = self._get_item(request, pk, item_pk)
+        if not item:
+            return Response({'error': 'Item not found.'}, status=status.HTTP_404_NOT_FOUND)
+        if ar.status != 'draft':
+            return Response({'error': 'Budget items can only be deleted from draft requests.'}, status=status.HTTP_400_BAD_REQUEST)
+        budget = item.budget
+        item.delete()
+        budget.recalculate()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 # ── Admin Review ──────────────────────────────────────────────────────────

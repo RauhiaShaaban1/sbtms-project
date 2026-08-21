@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import ActivityRequest, AdminReview, HODReview, ERMAXSubmission, PaymentRequest
+from .models import ActivityRequest, AdminReview, HODReview, ERMAXSubmission, PaymentRequest, Budget, BudgetItem
 
 
 @admin.register(ActivityRequest)
@@ -39,3 +39,25 @@ class PaymentRequestAdmin(admin.ModelAdmin):
     list_display = ['id', 'reference_number', 'applicant', 'amount', 'status', 'generated_at']
     list_filter = ['status']
     search_fields = ['reference_number', 'applicant__email']
+
+
+class BudgetItemInline(admin.TabularInline):
+    model = BudgetItem
+    extra = 0
+    readonly_fields = ['total_cost', 'created_at']
+
+
+@admin.register(Budget)
+class BudgetAdmin(admin.ModelAdmin):
+    list_display = ['id', 'activity_request', 'subtotal', 'contingency_percent', 'grand_total', 'created_at']
+    inlines = [BudgetItemInline]
+    readonly_fields = ['subtotal', 'contingency_amount', 'grand_total', 'created_at', 'updated_at']
+
+
+@admin.register(BudgetItem)
+class BudgetItemAdmin(admin.ModelAdmin):
+    list_display = ['id', 'budget', 'category', 'description', 'quantity', 'unit_cost', 'total_cost']
+    list_filter = ['category']
+    search_fields = ['description', 'budget__activity_request__title']
+    readonly_fields = ['total_cost', 'created_at', 'updated_at']
+

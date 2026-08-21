@@ -1,6 +1,7 @@
 from django.db import models
 from django.core.validators import MinValueValidator
 from accounts.models import User
+import random, string
 
 # Roles that can submit budget requests
 APPLICANT_ROLES = ['pt_coordinator', 'fyp_coordinator', 'academic_officer']
@@ -38,13 +39,15 @@ class ActivityRequest(models.Model):
     expected_date = models.DateField()
     estimated_budget = models.DecimalField(
         max_digits=14, decimal_places=2,
-        validators=[MinValueValidator(0.01)]
+        default=0, validators=[MinValueValidator(0)]
     )
     justification = models.TextField()
     # Official request letter – mandatory before submission
     request_letter = models.FileField(upload_to='request_letters/', blank=True, null=True)
     # Optional supplementary attachment
     attachment = models.FileField(upload_to='activity_requests/', blank=True, null=True)
+    # Human-readable reference number generated on submission
+    reference_number = models.CharField(max_length=30, blank=True, null=True, unique=True)
 
     # Workflow state
     status = models.CharField(max_length=30, choices=STATUS_CHOICES, default='draft')
@@ -99,6 +102,14 @@ class ActivityRequest(models.Model):
 
     def __str__(self):
         return f"Request #{self.id}: {self.title} [{self.status}]"
+
+    @staticmethod
+    def generate_reference():
+        """Generate a unique reference number like REQ-2026-00048."""
+        from django.utils import timezone
+        year = timezone.now().year
+        suffix = ''.join(random.choices(string.digits, k=5))
+        return f"REQ-{year}-{suffix}"
 
 
 class AdminReview(models.Model):
@@ -205,3 +216,104 @@ class PaymentRequest(models.Model):
 
     def __str__(self):
         return f"Payment Request #{self.reference_number} — {self.status}"
+
+
+# ── Budget Models ─────────────────────────────────────────────────────────
+
+class Budget(models.Model):
+    """
+    One budget per ActivityRequest, holding aggregated totals.
+    The relationship: ActivityRequest 1→1 Budget 1→N BudgetItem
+    """
+    activity_request = models.OneToOneField(
+        ActivityRequest, on_delete=models.CASCADE, related_name='budget'
+    )
+    subtotal = models.DecimalField(
+        max_digits=16, decimal_places=2, default=0,
+        validators=[MinValueValidator(0)]
+    )
+    contingency_percent = models.DecimalField(
+        max_digits=5, decimal_places=2, default=5  # default 5%
+    )
+    contingency_amount = models.DecimalField(
+        max_digits=16, decimal_places=2, default=0,
+        validators=[MinValueValidator(0)]
+    )
+    grand_total = models.DecimalField(
+        max_digits=16, decimal_places=2, default=0,
+        validators=[MinValueValidator(0)]
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'budgets'
+
+    def __str__(self):
+        return f"Budget for Request #{self.activity_request_id} — Grand Total: {self.grand_total}"
+
+    def recalculate(self):
+        """Recalculate subtotal, contingency, and grand total from items."""
+        from decimal import Decimal
+        items = self.items.all()
+        subtotal = sum(item.total_cost for item in items)
+        contingency = (subtotal * self.contingency_percent / Decimal('100')).quantize(Decimal('0.01'))
+        grand_total = subtotal + contingency
+        self.subtotal = subtotal
+        self.contingency_amount = contingency
+        self.grand_total = grand_total
+        self.save(update_fields=['subtotal', 'contingency_amount', 'grand_total', 'updated_at'])
+        # Sync estimated_budget on the parent request
+        self.activity_request.estimated_budget = grand_total
+        self.activity_request.save(update_fields=['estimated_budget', 'updated_at'])
+
+
+class BudgetItem(models.Model):
+    """One line item within a Budget."""
+    CATEGORY_CHOICES = [
+        ('transport', 'Transport'),
+        ('accommodation', 'Accommodation'),
+        ('meals', 'Meals & Refreshments'),
+        ('materials', 'Training Materials & Supplies'),
+        ('facilitation', 'Training & Facilitation'),
+        ('communication', 'Communication & Internet'),
+        ('venue', 'Venue & Equipment'),
+        ('safety', 'Safety & Protective Equipment'),
+        ('administration', 'Administration & Documentation'),
+        ('insurance', 'Insurance/Medical & Emergency'),
+        ('other', 'Other'),
+    ]
+
+    budget = models.ForeignKey(
+        Budget, on_delete=models.CASCADE, related_name='items'
+    )
+    category = models.CharField(max_length=30, choices=CATEGORY_CHOICES)
+    description = models.CharField(max_length=255)
+    unit = models.CharField(max_length=50)
+    quantity = models.DecimalField(
+        max_digits=10, decimal_places=2,
+        validators=[MinValueValidator(0.01)]
+    )
+    unit_cost = models.DecimalField(
+        max_digits=14, decimal_places=2,
+        validators=[MinValueValidator(0.01)]
+    )
+    total_cost = models.DecimalField(
+        max_digits=16, decimal_places=2,
+        validators=[MinValueValidator(0)]
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'budget_items'
+        ordering = ['category', 'created_at']
+
+    def __str__(self):
+        return f"{self.get_category_display()} — {self.description} ({self.total_cost})"
+
+    def save(self, *args, **kwargs):
+        """Auto-calculate total_cost before saving."""
+        from decimal import Decimal
+        self.total_cost = (self.quantity * self.unit_cost).quantize(Decimal('0.01'))
+        super().save(*args, **kwargs)

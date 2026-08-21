@@ -65,6 +65,14 @@ export const workflowService = {
   submitRequest:       (id)     => api.post(`/workflow/requests/${id}/submit/`),
   deleteRequest:       (id)     => api.delete(`/workflow/requests/${id}/`),
 
+  // Budget (linked to a request)
+  getBudget:           (requestId)          => api.get(`/workflow/requests/${requestId}/budget/`),
+  updateBudget:        (requestId, d)       => api.patch(`/workflow/requests/${requestId}/budget/`, d),
+  getBudgetItems:      (requestId)          => api.get(`/workflow/requests/${requestId}/budget/items/`),
+  addBudgetItem:       (requestId, d)       => api.post(`/workflow/requests/${requestId}/budget/items/`, d),
+  updateBudgetItem:    (requestId, itemId, d) => api.patch(`/workflow/requests/${requestId}/budget/items/${itemId}/`, d),
+  deleteBudgetItem:    (requestId, itemId) => api.delete(`/workflow/requests/${requestId}/budget/items/${itemId}/`),
+
   // Admin workflow actions
   adminReview:         (id, d)  => api.post(`/workflow/requests/${id}/admin-review/`, d),
   submitToERMAX:       (id, d)  => api.post(`/workflow/requests/${id}/submit-to-ermax/`, d),
